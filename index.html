@@ -122,25 +122,18 @@
     </div>
   </aside>
 
-  <!-- Right Drawer: Weather Forecast (21–23 Dec), Snow Simulator & Winter Solstice Sun -->
+  <!-- Right Drawer: Clean Weather (Clear vs Real Forecast 21–23 Dec) & Winter Solstice Sun -->
   <aside id="right-drawer" class="drawer drawer-right glass collapsed">
     <div class="drawer-header">
-      <span class="drawer-title">Clima, Neve &amp; Sol (21–23 Dez)</span>
+      <span class="drawer-title">Clima &amp; Sol (21–23 Dez)</span>
       <button class="close-btn" id="btn-close-right" aria-label="Fechar">✕</button>
     </div>
 
     <div class="drawer-body weather-body">
-      <!-- Mode Selector -->
-      <div class="weather-modes" role="group" aria-label="Modo de clima">
+      <!-- 2 Clean Modes Only -->
+      <div class="weather-modes two-col" role="group" aria-label="Modo de clima">
         <button class="wmode-btn active" data-wmode="clear">Limpo</button>
         <button class="wmode-btn" data-wmode="forecast">Previsão Real</button>
-        <button class="wmode-btn" data-wmode="manual">Simular</button>
-      </div>
-
-      <!-- Quick Reset to Normal -->
-      <div id="weather-reset-row" class="reset-banner hidden">
-        <span>Modo clima ativo</span>
-        <button id="btn-clear-weather" class="mini-action">Voltar ao normal</button>
       </div>
 
       <!-- Forecast Live Summary Card -->
@@ -172,50 +165,6 @@
           <button class="preset-btn" data-hour="17.5">17:30 Pôr do sol</button>
         </div>
         <div class="sun-info mono" id="sun-info">Nascer 08:40 · Pôr 17:58 · Elev. solar —</div>
-      </div>
-
-      <!-- Manual / Live Climate Sliders -->
-      <div id="sim-sliders" class="control-block">
-        <div class="ctrl-head">
-          <span>Cobertura de Neve no Terreno</span>
-          <strong id="val-snow" class="mono">0%</strong>
-        </div>
-        <input type="range" id="sl-snow" min="0" max="100" step="1" value="0" />
-
-        <div class="ctrl-head" style="margin-top:10px">
-          <span>Cota de Neve (altitude mínima)</span>
-          <strong id="val-snowline" class="mono">1.850 m</strong>
-        </div>
-        <input type="range" id="sl-snowline" min="1200" max="2450" step="25" value="1850" />
-
-        <div class="ctrl-head" style="margin-top:10px">
-          <span>Nuvens &amp; Neblina</span>
-          <strong id="val-clouds" class="mono">0%</strong>
-        </div>
-        <input type="range" id="sl-clouds" min="0" max="100" step="1" value="0" />
-
-        <div class="ctrl-head" style="margin-top:10px">
-          <span>Precipitação 3D</span>
-          <strong id="val-precip" class="mono">Nenhuma</strong>
-        </div>
-        <div class="precip-row">
-          <button class="precip-btn active" data-precip="none">Nenhuma</button>
-          <button class="precip-btn" data-precip="rain">Chuva</button>
-          <button class="precip-btn" data-precip="snow">Neve</button>
-          <button class="precip-btn" data-precip="blizzard">Nevasca</button>
-        </div>
-
-        <div class="ctrl-head" style="margin-top:10px">
-          <span>Vento na Crista</span>
-          <strong id="val-wind" class="mono">15 km/h</strong>
-        </div>
-        <input type="range" id="sl-wind" min="0" max="70" step="1" value="15" />
-
-        <div class="quick-scenarios">
-          <button class="scen-btn" data-scen="winter_sun">Inverno Nevado &amp; Sol</button>
-          <button class="scen-btn" data-scen="blizzard">Tempestade de Neve</button>
-          <button class="scen-btn" data-scen="rain_fog">Chuva &amp; Neblina</button>
-        </div>
       </div>
     </div>
   </aside>
@@ -252,9 +201,9 @@
       </div>
       <div class="profile-controls">
         <div class="fly-speed" id="fly-speed-wrap">
-          <button class="spd-btn active" data-speed="1">1×</button>
-          <button class="spd-btn" data-speed="2.5">2.5×</button>
-          <button class="spd-btn" data-speed="5">5×</button>
+          <button class="spd-btn" data-speed="0.25">0.25×</button>
+          <button class="spd-btn active" data-speed="0.5">0.5×</button>
+          <button class="spd-btn" data-speed="1">1×</button>
         </div>
         <button id="btn-collapse-profile" class="icon-btn-sm" title="Minimizar/expandir gráfico">▾</button>
       </div>

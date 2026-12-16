@@ -7,6 +7,8 @@ import { GredosWeather, describeWmo } from './weather.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
+const PROFILE_PAD_L = 34;
+const PROFILE_PAD_R = 10;
 
 const setProgress = (pct, text) => {
   $('#loader-fill').style.width = `${pct}%`;
@@ -39,7 +41,7 @@ class GredosApp {
     this.isFlying = false;
     this.isFpv = false;
     this.flyProgress = 0;
-    this.flySpeed = 1.0;
+    this.flySpeed = 0.5;
 
     // Visibility toggles
     this.showPois = true;
@@ -188,7 +190,7 @@ class GredosApp {
     this.flyTo(target, camPos, closeup ? 1.15 : 1.1);
 
     if (typeof spot.trackIdx === 'number' && spot.trackIdx >= 0 && spot.offTrackM < 300) {
-      this.flyProgress = spot.trackIdx / (this.data.track.length - 1);
+      this.flyProgress = this.trail.progressForTrackIdx(spot.trackIdx);
       this.trail.setBeaconAtProgress(this.flyProgress);
       this._drawProfile();
     }
@@ -528,18 +530,13 @@ class GredosApp {
       this.focusSpot(next, false);
     });
 
-    // Weather controls
+    // Weather controls (2 clean modes: Limpo vs Previsão Real)
     $$('.wmode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         this.weather.state.mode = btn.dataset.wmode;
         this.weather.applyState();
         this._renderWeatherUI();
       });
-    });
-    $('#btn-clear-weather').addEventListener('click', () => {
-      this.weather.state.mode = 'clear';
-      this.weather.applyState();
-      this._renderWeatherUI();
     });
 
     $$('.date-btn').forEach(btn => {
@@ -564,78 +561,7 @@ class GredosApp {
       });
     });
 
-    const enterManual = () => { this.weather.state.mode = 'manual'; };
-    $('#sl-snow').addEventListener('input', e => {
-      enterManual();
-      this.weather.state.snowAmount = parseFloat(e.target.value) / 100;
-      this.weather.applyState();
-      this._renderWeatherUI();
-    });
-    $('#sl-snowline').addEventListener('input', e => {
-      enterManual();
-      this.weather.state.snowLine = parseFloat(e.target.value);
-      this.weather.applyState();
-      this._renderWeatherUI();
-    });
-    $('#sl-clouds').addEventListener('input', e => {
-      enterManual();
-      this.weather.state.overcast = parseFloat(e.target.value) / 100;
-      this.weather.applyState();
-      this._renderWeatherUI();
-    });
-    $('#sl-wind').addEventListener('input', e => {
-      enterManual();
-      this.weather.state.windKmh = parseFloat(e.target.value);
-      this.weather.applyState();
-      this._renderWeatherUI();
-    });
-    $$('.precip-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        enterManual();
-        this.weather.state.precipType = btn.dataset.precip;
-        if (btn.dataset.precip !== 'none' && this.weather.state.overcast < 0.45) {
-          this.weather.state.overcast = btn.dataset.precip === 'blizzard' ? 0.92 : 0.72;
-        }
-        if ((btn.dataset.precip === 'snow' || btn.dataset.precip === 'blizzard') && this.weather.state.snowAmount < 0.35) {
-          this.weather.state.snowAmount = btn.dataset.precip === 'blizzard' ? 0.85 : 0.55;
-        }
-        this.weather.applyState();
-        this._renderWeatherUI();
-      });
-    });
-
-    $$('.scen-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        enterManual();
-        const sc = btn.dataset.scen;
-        if (sc === 'winter_sun') {
-          this.weather.state.snowAmount = 0.78;
-          this.weather.state.snowLine = 1650;
-          this.weather.state.overcast = 0.14;
-          this.weather.state.precipType = 'none';
-          this.weather.state.windKmh = 18;
-          this.weather.state.hour = 10.5;
-        } else if (sc === 'blizzard') {
-          this.weather.state.snowAmount = 0.92;
-          this.weather.state.snowLine = 1400;
-          this.weather.state.overcast = 0.92;
-          this.weather.state.precipType = 'blizzard';
-          this.weather.state.windKmh = 58;
-          this.weather.state.hour = 13.0;
-        } else if (sc === 'rain_fog') {
-          this.weather.state.snowAmount = 0.18;
-          this.weather.state.snowLine = 1950;
-          this.weather.state.overcast = 0.86;
-          this.weather.state.precipType = 'rain';
-          this.weather.state.windKmh = 28;
-          this.weather.state.hour = 12.0;
-        }
-        this.weather.applyState();
-        this._renderWeatherUI();
-      });
-    });
-
-    // Elevation profile collapse & scrub
+    // Elevation profile collapse & exact-hitbox scrub
     $('#btn-collapse-profile').addEventListener('click', () => {
       const bar = $('#profile-bar');
       bar.classList.toggle('minimized');
@@ -645,7 +571,8 @@ class GredosApp {
     let scrubbing = false;
     const scrubFromEvent = (clientX, flyCamera = false) => {
       const rect = this.profileCanvas.getBoundingClientRect();
-      const t = THREE.MathUtils.clamp((clientX - rect.left) / rect.width, 0, 1);
+      const chartW = Math.max(1, rect.width - PROFILE_PAD_L - PROFILE_PAD_R);
+      const t = THREE.MathUtils.clamp((clientX - rect.left - PROFILE_PAD_L) / chartW, 0, 1);
       this.flyProgress = t;
       const s = this.trail.setBeaconAtProgress(t);
       this._drawProfile();
@@ -720,19 +647,13 @@ class GredosApp {
 
     // Top bar chip
     const chip = $('#btn-weather');
-    chip.classList.remove('forecast', 'manual');
+    chip.classList.remove('forecast');
     if (s.mode === 'clear') {
       $('#weather-chip-label').textContent = 'Clima · Limpo';
-    } else if (s.mode === 'forecast') {
+    } else {
       chip.classList.add('forecast');
       $('#weather-chip-label').textContent = `Real · ${Math.round(fc.refuge.temp)}°C · ${describeWmo(fc.summit.code)}`;
-    } else {
-      chip.classList.add('manual');
-      const pNames = { none: 'Seco', rain: 'Chuva', snow: 'Neve', blizzard: 'Nevasca' };
-      $('#weather-chip-label').textContent = `Sim · ${Math.round(s.snowAmount * 100)}% neve · ${pNames[s.precipType]}`;
     }
-
-    $('#weather-reset-row').classList.toggle('hidden', s.mode === 'clear');
 
     // Forecast summary card
     $('#fc-badge').textContent = this.weather.isLive ? 'Open-Meteo AO VIVO · 21–23 Dez' : 'Open-Meteo · 21–23 Dez';
@@ -763,20 +684,6 @@ class GredosApp {
     $('#time-readout').textContent = `${dayLabels[s.dayIdx]} · ${fmtHour(s.hour)} CET`;
     const elevStr = s.sunElevationDeg >= 0 ? `+${s.sunElevationDeg.toFixed(1)}°` : `${s.sunElevationDeg.toFixed(1)}° (crepúsculo)`;
     $('#sun-info').textContent = `Nascer ${fc.sunrise} · Pôr ${fc.sunset} · Elev. solar ${elevStr}`;
-
-    // Sliders synced to current state
-    $('#sl-snow').value = Math.round(s.snowAmount * 100);
-    $('#val-snow').textContent = `${Math.round(s.snowAmount * 100)}%`;
-    $('#sl-snowline').value = s.snowLine;
-    $('#val-snowline').textContent = `${Math.round(s.snowLine).toLocaleString('pt-BR')} m`;
-    $('#sl-clouds').value = Math.round(s.overcast * 100);
-    $('#val-clouds').textContent = `${Math.round(s.overcast * 100)}%`;
-    $('#sl-wind').value = Math.round(s.windKmh);
-    $('#val-wind').textContent = `${Math.round(s.windKmh)} km/h`;
-
-    const pLabels = { none: 'Nenhuma', rain: 'Chuva', snow: 'Neve', blizzard: 'Nevasca' };
-    $('#val-precip').textContent = pLabels[s.precipType];
-    $$('.precip-btn').forEach(b => b.classList.toggle('active', b.dataset.precip === s.precipType));
   }
 
   _updateProfileCursorText(s) {
@@ -802,7 +709,7 @@ class GredosApp {
     if (!w || !h || !this.data) return;
 
     ctx.clearRect(0, 0, w, h);
-    const padL = 34, padR = 10, padT = 10, padB = 16;
+    const padL = PROFILE_PAD_L, padR = PROFILE_PAD_R, padT = 10, padB = 16;
     const pw = w - padL - padR;
     const ph = h - padT - padB;
     const minE = 1180, maxE = 2240;
@@ -946,9 +853,9 @@ class GredosApp {
       if (t >= 1) this.flight = null;
     }
 
-    // Flythrough or 1st-Person Hiker Cam
+    // Flythrough or 1st-Person Hiker Cam (calm real-distance cruise: 1x = ~100 m/s, 0.5x = ~50 m/s, 0.25x = ~25 m/s)
     if (this.isFlying) {
-      this.flyProgress += dt * 0.0115 * this.flySpeed;
+      this.flyProgress += dt * 0.0034 * this.flySpeed;
       if (this.flyProgress >= 1) {
         this.flyProgress = 1;
         this.isFlying = false;

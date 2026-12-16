@@ -60,6 +60,7 @@ export class GredosTrail {
     this.terrain = terrain;
     this.data = data;
     this.track = data.track;
+    this.totalKm = this.track[this.track.length - 1].km || data.meta.totalDistKm;
     this.group = new THREE.Group();
     this.dayMeshes = { 1: [], 2: [], 3: [] };
     this.activeDay = 0; // 0 = all
@@ -179,31 +180,49 @@ export class GredosTrail {
     }
   }
 
+  progressForTrackIdx(idx) {
+    const i = Math.max(0, Math.min(this.track.length - 1, idx));
+    return this.track[i].km / this.totalKm;
+  }
+
   sampleAtProgress(t) {
     const clamped = THREE.MathUtils.clamp(t, 0, 1);
-    const fIdx = clamped * (this.track.length - 1);
-    const i0 = Math.floor(fIdx);
-    const i1 = Math.min(this.track.length - 1, i0 + 1);
-    const frac = fIdx - i0;
+    const targetKm = clamped * this.totalKm;
+
+    // Binary search by exact cumulative km so hitbox & flythrough speed are 100% linear in distance!
+    let lo = 0;
+    let hi = this.track.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (this.track[mid].km <= targetKm) lo = mid;
+      else hi = mid;
+    }
+    const i0 = lo;
+    const i1 = Math.min(this.track.length - 1, lo + 1);
     const a = this.track[i0];
     const b = this.track[i1];
+    const segKm = Math.max(1e-6, b.km - a.km);
+    const frac = THREE.MathUtils.clamp((targetKm - a.km) / segKm, 0, 1);
 
     const x = THREE.MathUtils.lerp(a.x, b.x, frac);
     const z = THREE.MathUtils.lerp(a.z, b.z, frac);
     const ele = THREE.MathUtils.lerp(a.ele, b.ele, frac);
     const y = this.terrain.getYAt(x, z);
-    const km = THREE.MathUtils.lerp(a.km, b.km, frac);
+    const km = targetKm;
     const grade = THREE.MathUtils.lerp(a.grade, b.grade, frac);
     const day = a.day;
 
-    const aheadIdx = Math.min(this.track.length - 1, i0 + 6);
-    const backIdx = Math.max(0, i0 - 2);
-    const pA = this.track[backIdx];
-    const pB = this.track[aheadIdx];
-    const tx = pB.x - pA.x;
-    const tz = pB.z - pA.z;
-    const ty = this.terrain.getYAt(pB.x, pB.z) - this.terrain.getYAt(pA.x, pA.z);
-    const tangent = new THREE.Vector3(tx, ty, tz).normalize();
+    // Lookahead ~220m ahead by distance for smooth camera heading
+    const lookKm = Math.min(this.totalKm, targetKm + 0.22);
+    let li = i1;
+    while (li < this.track.length - 1 && this.track[li].km < lookKm) li++;
+    const pB = this.track[li];
+    const tx = pB.x - x;
+    const tz = pB.z - z;
+    const ty = this.terrain.getYAt(pB.x, pB.z) - y;
+    const tangent = new THREE.Vector3(tx, ty, tz);
+    if (tangent.lengthSq() < 1e-4) tangent.set(0, 0, 1);
+    tangent.normalize();
 
     return { x, y, z, ele, km, grade, day, tangent, index: i0 };
   }

@@ -73,16 +73,21 @@ export class GredosTerrain {
       this.slopeGrid[i] = (pixels[p + 2] / 255.0) * 65.0;
     }
 
-    onProgress(48, 'Carregando satélite PNOA, topográfico MTN25 e mapa de relevo 5m...');
-    const [satTex, topoTex, normalTex, demTex] = await Promise.all([
-      loadTexture(texLoader, 'assets/pnoa_sat.webp', true),
+    onProgress(42, 'Carregando satélite Ultra-HD (6 tiles IGN PNOA) e topográfico...');
+    const [sat00, sat01, sat10, sat11, sat20, sat21, topoTex, normalTex, demTex] = await Promise.all([
+      loadTexture(texLoader, 'assets/pnoa_r0_c0.webp', true),
+      loadTexture(texLoader, 'assets/pnoa_r0_c1.webp', true),
+      loadTexture(texLoader, 'assets/pnoa_r1_c0.webp', true),
+      loadTexture(texLoader, 'assets/pnoa_r1_c1.webp', true),
+      loadTexture(texLoader, 'assets/pnoa_r2_c0.webp', true),
+      loadTexture(texLoader, 'assets/pnoa_r2_c1.webp', true),
       loadTexture(texLoader, 'assets/mtn25_topo.webp', true),
       loadTexture(texLoader, 'assets/terrain_normal.webp', false),
       loadTexture(texLoader, 'assets/dem16.png', false),
     ]);
 
-    onProgress(76, 'Construindo malha 3D de alta precisão...');
-    this._buildMesh(satTex, topoTex, normalTex, demTex);
+    onProgress(78, 'Construindo malha 3D de alta precisão...');
+    this._buildMesh({ sat00, sat01, sat10, sat11, sat20, sat21 }, topoTex, normalTex, demTex);
     this._buildSkirt();
   }
 
@@ -117,7 +122,7 @@ export class GredosTerrain {
     return this.elevToY(this.getElevationAt(x, z));
   }
 
-  _buildMesh(satTex, topoTex, normalTex, demTex) {
+  _buildMesh(satTiles, topoTex, normalTex, demTex) {
     const segX = 360;
     const segZ = 592;
     const geo = new THREE.PlaneGeometry(this.widthM, this.heightM, segX, segZ);
@@ -139,7 +144,12 @@ export class GredosTerrain {
     this._geo = geo;
 
     this.uniforms = {
-      uSatTex: { value: satTex },
+      uSat00: { value: satTiles.sat00 },
+      uSat01: { value: satTiles.sat01 },
+      uSat10: { value: satTiles.sat10 },
+      uSat11: { value: satTiles.sat11 },
+      uSat20: { value: satTiles.sat20 },
+      uSat21: { value: satTiles.sat21 },
       uTopoTex: { value: topoTex },
       uNormalMap: { value: normalTex },
       uDemTex: { value: demTex },
@@ -174,7 +184,12 @@ export class GredosTerrain {
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uSatTex;
+        uniform sampler2D uSat00;
+        uniform sampler2D uSat01;
+        uniform sampler2D uSat10;
+        uniform sampler2D uSat11;
+        uniform sampler2D uSat20;
+        uniform sampler2D uSat21;
         uniform sampler2D uTopoTex;
         uniform sampler2D uNormalMap;
         uniform sampler2D uDemTex;
@@ -194,6 +209,22 @@ export class GredosTerrain {
         varying vec2 vUv;
         varying float vElev;
         varying vec3 vWorldPos;
+
+        vec3 sampleUhdSat(vec2 uv) {
+          float isEast = step(0.5, uv.x);
+          float lu = clamp(fract(uv.x * 2.0), 0.0004, 0.9996);
+          if (uv.x >= 0.9999) lu = 0.9996;
+          if (uv.y >= 0.6666667) {
+            float lv = clamp((uv.y - 0.6666667) * 3.0, 0.0004, 0.9996);
+            return isEast < 0.5 ? texture2D(uSat00, vec2(lu, lv)).rgb : texture2D(uSat01, vec2(lu, lv)).rgb;
+          } else if (uv.y >= 0.3333333) {
+            float lv = clamp((uv.y - 0.3333333) * 3.0, 0.0004, 0.9996);
+            return isEast < 0.5 ? texture2D(uSat10, vec2(lu, lv)).rgb : texture2D(uSat11, vec2(lu, lv)).rgb;
+          } else {
+            float lv = clamp(uv.y * 3.0, 0.0004, 0.9996);
+            return isEast < 0.5 ? texture2D(uSat20, vec2(lu, lv)).rgb : texture2D(uSat21, vec2(lu, lv)).rgb;
+          }
+        }
 
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
@@ -229,7 +260,7 @@ export class GredosTerrain {
           vec3 N = normalize(vec3(nm.x * uExag, max(0.05, nm.z), -nm.y * uExag));
           float slopeDeg = texture2D(uDemTex, vUv).b * 65.0;
 
-          vec3 sat = texture2D(uSatTex, vUv).rgb;
+          vec3 sat = sampleUhdSat(vUv);
           vec3 topo = texture2D(uTopoTex, vUv).rgb;
 
           vec3 albedo = sat;
