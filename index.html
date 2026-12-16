@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sierra de Gredos 3D · Circular 3 Dias (21–23 Dez)</title>
+  <meta name="description" content="Visualizador 3D interativo em escala real 1:1 da circular de 3 dias na Sierra de Gredos (Navalperal de Tormes · Reguero Llano · Laguna Grande), com abrigos 3D, fontes, previsão de 21 a 23 de dezembro e simulador de neve e clima." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Sierra de Gredos 3D · Circular 3 Dias (21–23 Dez)" />
+  <meta property="og:description" content="Explore a trilha de 30,6 km em relevo real 1:1 do IGN España, abrigos modelados em 3D, fontes de água, modo voo e simulador de clima de inverno." />
+  <meta property="og:url" content="https://p3droramos.github.io/gredos-3d/" />
+  <meta property="og:image" content="https://p3droramos.github.io/gredos-3d/assets/og-preview.jpg" />
+  <meta property="og:image:alt" content="Vista 3D interativa da trilha circular na Sierra de Gredos com relevo real e rota marcada em 3 dias" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-wrap">
+    <canvas id="gl-canvas"></canvas>
+    <div id="labels-layer" aria-hidden="true"></div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loader" class="loader">
+    <div class="loader-card">
+      <div class="loader-mountain">
+        <svg viewBox="0 0 64 40" fill="none">
+          <path d="M4 36L20 12L30 25L42 6L60 36H4Z" stroke="url(#lg)" stroke-width="2.5" stroke-linejoin="round" fill="rgba(56,189,248,0.12)"/>
+          <path d="M35.5 16L42 6L47.5 15L44 13.5L41.5 16.5L39 14L35.5 16Z" fill="#e2f3ff"/>
+          <defs><linearGradient id="lg" x1="4" y1="6" x2="60" y2="36"><stop stop-color="#ff7a1a"/><stop offset="0.5" stop-color="#00c2ff"/><stop offset="1" stop-color="#2ee59d"/></linearGradient></defs>
+        </svg>
+      </div>
+      <h1>Sierra de Gredos 3D</h1>
+      <p id="loader-status">Carregando relevo Lidar 5m (IGN España)...</p>
+      <div class="loader-bar"><div id="loader-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="hud-top">
+    <div class="brand-pill glass">
+      <button id="btn-toggle-left" class="icon-btn" title="Abrir roteiro, pontos e fontes" aria-label="Roteiro e Pontos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+      <div class="brand-text">
+        <div class="brand-title">Sierra de Gredos <span class="badge-scale" id="scale-pill">1:1 REAL</span></div>
+        <div class="brand-sub">30,6 km · +1.287 m · 21–23 Dez</div>
+      </div>
+      <div class="day-pills" role="group" aria-label="Filtrar dias">
+        <button class="day-pill active" data-day="0">Todos</button>
+        <button class="day-pill d1" data-day="1">D1</button>
+        <button class="day-pill d2" data-day="2">D2</button>
+        <button class="day-pill d3" data-day="3">D3</button>
+      </div>
+    </div>
+
+    <div class="toolbar glass">
+      <div class="seg-group" role="group" aria-label="Camada do mapa">
+        <button class="seg-btn active" data-layer="sat" title="Ortofoto Satélite PNOA">Satélite</button>
+        <button class="seg-btn" data-layer="topo" title="Mapa Topográfico MTN25 com curvas de nível">Topo</button>
+        <button class="seg-btn" data-layer="slope" title="Mapa de inclinação do terreno">Inclinação</button>
+      </div>
+
+      <button id="btn-weather" class="tool-btn weather-chip" title="Clima real (21–23 Dez), neve e sol">
+        <span class="dot" id="weather-dot"></span>
+        <span id="weather-chip-label">Clima · Limpo</span>
+      </button>
+
+      <button id="btn-fly" class="tool-btn" title="Iniciar/pausar voo pela trilha (Espaço)">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M8 5v14l11-7z"/></svg>
+        <span id="btn-fly-label">Voo</span>
+      </button>
+
+      <button id="btn-fpv" class="tool-btn" title="Câmera na altura dos olhos (1ª pessoa)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>1ª Pessoa</span>
+      </button>
+
+      <button id="btn-reset" class="icon-btn" title="Vista geral da circular (R)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Drawer: Itinerary, POIs, Refuges, Water Sources -->
+  <aside id="left-drawer" class="drawer drawer-left glass">
+    <div class="drawer-header">
+      <div class="drawer-tabs">
+        <button class="tab-btn active" data-tab="days">3 Dias</button>
+        <button class="tab-btn" data-tab="pois">Pontos</button>
+        <button class="tab-btn" data-tab="refuges">Abrigos 3D</button>
+        <button class="tab-btn" data-tab="springs">Fontes</button>
+      </div>
+      <button class="close-btn" id="btn-close-left" aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="tab-days" class="tab-pane active"></div>
+      <div id="tab-pois" class="tab-pane"></div>
+      <div id="tab-refuges" class="tab-pane"></div>
+      <div id="tab-springs" class="tab-pane"></div>
+    </div>
+
+    <div class="drawer-footer">
+      <label class="toggle-mini"><input type="checkbox" id="chk-pois" checked /> POIs</label>
+      <label class="toggle-mini"><input type="checkbox" id="chk-springs" checked /> Fontes</label>
+      <label class="toggle-mini"><input type="checkbox" id="chk-peaks" checked /> Picos</label>
+      <label class="toggle-mini"><input type="checkbox" id="chk-exag" /> 1,5× Relevo</label>
+    </div>
+  </aside>
+
+  <!-- Right Drawer: Weather Forecast (21–23 Dec), Snow Simulator & Winter Solstice Sun -->
+  <aside id="right-drawer" class="drawer drawer-right glass collapsed">
+    <div class="drawer-header">
+      <span class="drawer-title">Clima, Neve &amp; Sol (21–23 Dez)</span>
+      <button class="close-btn" id="btn-close-right" aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="drawer-body weather-body">
+      <!-- Mode Selector -->
+      <div class="weather-modes" role="group" aria-label="Modo de clima">
+        <button class="wmode-btn active" data-wmode="clear">Limpo</button>
+        <button class="wmode-btn" data-wmode="forecast">Previsão Real</button>
+        <button class="wmode-btn" data-wmode="manual">Simular</button>
+      </div>
+
+      <!-- Quick Reset to Normal -->
+      <div id="weather-reset-row" class="reset-banner hidden">
+        <span>Modo clima ativo</span>
+        <button id="btn-clear-weather" class="mini-action">Voltar ao normal</button>
+      </div>
+
+      <!-- Forecast Live Summary Card -->
+      <div id="forecast-card" class="forecast-card">
+        <div class="fc-head">
+          <span id="fc-badge" class="fc-badge">Open-Meteo · 21–23 Dez</span>
+          <span id="fc-summary" class="fc-summary">—</span>
+        </div>
+        <div class="fc-bands" id="fc-bands"></div>
+        <div class="fc-meta" id="fc-meta"></div>
+      </div>
+
+      <!-- Day & Solar Time (Winter Solstice) -->
+      <div class="control-block">
+        <div class="ctrl-head">
+          <span>Dia &amp; Sol Real (Solstício)</span>
+          <strong id="time-readout" class="mono">Dia 1 · 11:00 CET</strong>
+        </div>
+        <div class="day-date-row">
+          <button class="date-btn active" data-wday="0">21 Dez</button>
+          <button class="date-btn" data-wday="1">22 Dez</button>
+          <button class="date-btn" data-wday="2">23 Dez</button>
+        </div>
+        <input type="range" id="sl-hour" min="6" max="20" step="0.25" value="11" />
+        <div class="time-presets">
+          <button class="preset-btn" data-hour="8">08:00 Saída</button>
+          <button class="preset-btn" data-hour="9.25">09:15 Sol baixo</button>
+          <button class="preset-btn" data-hour="13.25">13:15 Meio-dia</button>
+          <button class="preset-btn" data-hour="17.5">17:30 Pôr do sol</button>
+        </div>
+        <div class="sun-info mono" id="sun-info">Nascer 08:40 · Pôr 17:58 · Elev. solar —</div>
+      </div>
+
+      <!-- Manual / Live Climate Sliders -->
+      <div id="sim-sliders" class="control-block">
+        <div class="ctrl-head">
+          <span>Cobertura de Neve no Terreno</span>
+          <strong id="val-snow" class="mono">0%</strong>
+        </div>
+        <input type="range" id="sl-snow" min="0" max="100" step="1" value="0" />
+
+        <div class="ctrl-head" style="margin-top:10px">
+          <span>Cota de Neve (altitude mínima)</span>
+          <strong id="val-snowline" class="mono">1.850 m</strong>
+        </div>
+        <input type="range" id="sl-snowline" min="1200" max="2450" step="25" value="1850" />
+
+        <div class="ctrl-head" style="margin-top:10px">
+          <span>Nuvens &amp; Neblina</span>
+          <strong id="val-clouds" class="mono">0%</strong>
+        </div>
+        <input type="range" id="sl-clouds" min="0" max="100" step="1" value="0" />
+
+        <div class="ctrl-head" style="margin-top:10px">
+          <span>Precipitação 3D</span>
+          <strong id="val-precip" class="mono">Nenhuma</strong>
+        </div>
+        <div class="precip-row">
+          <button class="precip-btn active" data-precip="none">Nenhuma</button>
+          <button class="precip-btn" data-precip="rain">Chuva</button>
+          <button class="precip-btn" data-precip="snow">Neve</button>
+          <button class="precip-btn" data-precip="blizzard">Nevasca</button>
+        </div>
+
+        <div class="ctrl-head" style="margin-top:10px">
+          <span>Vento na Crista</span>
+          <strong id="val-wind" class="mono">15 km/h</strong>
+        </div>
+        <input type="range" id="sl-wind" min="0" max="70" step="1" value="15" />
+
+        <div class="quick-scenarios">
+          <button class="scen-btn" data-scen="winter_sun">Inverno Nevado &amp; Sol</button>
+          <button class="scen-btn" data-scen="blizzard">Tempestade de Neve</button>
+          <button class="scen-btn" data-scen="rain_fog">Chuva &amp; Neblina</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Selected POI / Refuge Floating Card -->
+  <div id="poi-card" class="poi-card glass hidden" role="dialog" aria-live="polite">
+    <div class="poi-card-head">
+      <span id="poi-badge" class="poi-badge">POI</span>
+      <button id="poi-card-close" class="close-btn" aria-label="Fechar cartão">✕</button>
+    </div>
+    <h2 id="poi-title">—</h2>
+    <div id="poi-stats" class="poi-stats mono"></div>
+    <p id="poi-note" class="poi-note"></p>
+    <p id="poi-tip" class="poi-tip hidden"></p>
+    <div class="poi-actions">
+      <button id="poi-closeup" class="action-primary">Ver de perto (3D)</button>
+      <button id="poi-next" class="action-ghost">Próximo ponto →</button>
+    </div>
+  </div>
+
+  <!-- Compass & Telemetry Pill -->
+  <div class="telemetry-pill glass mono" id="telemetry-pill">
+    <span id="compass-rose" title="Clique para alinhar o Norte">N</span>
+    <span id="tel-ele">Alt —</span>
+    <span id="tel-slope">Incl. —</span>
+  </div>
+
+  <!-- Bottom Interactive Elevation Profile -->
+  <section id="profile-bar" class="profile-bar glass">
+    <div class="profile-header">
+      <div class="profile-info">
+        <span class="profile-title">Perfil Altimétrico</span>
+        <span id="profile-cursor" class="mono profile-cursor">Arraste no gráfico para percorrer a trilha em 3D</span>
+      </div>
+      <div class="profile-controls">
+        <div class="fly-speed" id="fly-speed-wrap">
+          <button class="spd-btn active" data-speed="1">1×</button>
+          <button class="spd-btn" data-speed="2.5">2.5×</button>
+          <button class="spd-btn" data-speed="5">5×</button>
+        </div>
+        <button id="btn-collapse-profile" class="icon-btn-sm" title="Minimizar/expandir gráfico">▾</button>
+      </div>
+    </div>
+    <div class="profile-canvas-wrap">
+      <canvas id="profile-canvas"></canvas>
+    </div>
+  </section>
+
+  <!-- Slope Legend (visible in Slope mode) -->
+  <div id="slope-legend" class="slope-legend glass hidden">
+    <div class="sl-title">Inclinação do Terreno</div>
+    <div class="sl-bar"></div>
+    <div class="sl-ticks mono"><span>0°</span><span>15°</span><span>28°</span><span>38°</span><span>50°+</span></div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
